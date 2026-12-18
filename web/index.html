@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>德州扑克实时胜率助手</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --accent: #22c55e;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 20px;
+    }
+    h1 { font-size: 1.6rem; margin-bottom: 8px; }
+    .subtitle { color: var(--muted); margin-bottom: 24px; font-size: 0.95rem; }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 360px;
+      gap: 24px;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    .panel {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 20px;
+      border: 1px solid #334155;
+    }
+    .panel h2 { font-size: 1.1rem; margin-bottom: 14px; color: #f8fafc; }
+    video, canvas, #preview {
+      width: 100%;
+      max-height: 360px;
+      background: #000;
+      border-radius: 8px;
+      object-fit: contain;
+    }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+    button {
+      background: #3b82f6;
+      color: white;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 500;
+    }
+    button:hover { background: #2563eb; }
+    button.secondary { background: #475569; }
+    button.secondary:hover { background: #64748b; }
+    button.accent { background: var(--accent); color: #052e16; }
+    button.accent:hover { background: #16a34a; }
+    .cards-display {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      min-height: 60px;
+      margin: 12px 0;
+    }
+    .card-chip {
+      background: #0f172a;
+      border: 1px solid #475569;
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-family: monospace;
+      font-size: 1.1rem;
+      font-weight: 600;
+    }
+    .card-chip.red { color: #f87171; }
+    .card-chip.black { color: #e2e8f0; }
+    label { display: block; margin: 10px 0 4px; color: var(--muted); font-size: 0.85rem; }
+    select, input[type="number"] {
+      width: 100%;
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: var(--text);
+      font-size: 1rem;
+    }
+    .equity-box {
+      text-align: center;
+      padding: 20px;
+      background: #0f172a;
+      border-radius: 10px;
+      margin-top: 16px;
+    }
+    .equity-value {
+      font-size: 2.8rem;
+      font-weight: 700;
+      color: var(--accent);
+      line-height: 1.1;
+    }
+    .equity-label { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .manual-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .status { font-size: 0.85rem; color: var(--muted); margin-top: 8px; }
+    .note {
+      background: #1e3a5f;
+      border-left: 4px solid #3b82f6;
+      padding: 12px;
+      border-radius: 0 8px 8px 0;
+      font-size: 0.85rem;
+      margin-top: 16px;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div class="grid">
+    <!-- 左侧：画面与识别 -->
+    <div>
+      <h1>德州扑克实时胜率助手</h1>
+      <p class="subtitle">屏幕捕捉 / 图片上传 → 识别手牌与公共牌 → 计算当前胜率</p>
+
+      <div class="panel">
+        <h2>1. 画面输入</h2>
+        <div class="btn-row">
+          <button id="btnCapture">开始屏幕捕捉</button>
+          <button id="btnStop" class="secondary" disabled>停止</button>
+          <label style="margin:0;display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="file" id="fileInput" accept="image/*" style="display:none" />
+            <button class="secondary" onclick="document.getElementById('fileInput').click()">上传图片</button>
+          </label>
+        </div>
+        <video id="video" autoplay playsinline muted style="display:none"></video>
+        <canvas id="canvas" style="display:none"></canvas>
+        <img id="preview" style="display:none" />
+        <p class="status" id="status">等待输入画面…</p>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <h2>2. 识别到的牌（可手动修正）</h2>
+        <div>
+          <label>我的手牌（2 张）</label>
+          <div class="cards-display" id="holeCards"></div>
+          <div class="manual-grid">
+            <select id="hole1"><option value="">-- 选牌 --</option></select>
+            <select id="hole2"><option value="">-- 选牌 --</option></select>
+          </div>
+        </div>
+        <div style="margin-top:14px">
+          <label>公共牌（0~5 张）</label>
+          <div class="cards-display" id="boardCards"></div>
+          <div class="manual-grid" id="boardSelects">
+            <select id="b1"><option value="">--</option></select>
+            <select id="b2"><option value="">--</option></select>
+            <select id="b3"><option value="">--</option></select>
+            <select id="b4"><option value="">--</option></select>
+            <select id="b5"><option value="">--</option></select>
+          </div>
+        </div>
+        <p class="status">提示：当前版本优先支持手动选牌。ONNX 自动识别需先训练模型并放入 models/ 目录。</p>
+      </div>
+    </div>
+
+    <!-- 右侧：胜率 -->
+    <div>
+      <div class="panel">
+        <h2>3. 胜率计算</h2>
+        <label>对手人数（不含自己）</label>
+        <input type="number" id="opponents" value="1" min="1" max="9" />
+
+        <div class="btn-row" style="margin-top:16px">
+          <button id="btnCalc" class="accent" style="flex:1">计算当前胜率</button>
+        </div>
+
+        <div class="equity-box">
+          <div class="equity-value" id="equityValue">—</div>
+          <div class="equity-label">胜率（含平分）</div>
+          <div style="margin-top:12px;font-size:0.9rem;color:var(--muted)" id="equityDetail"></div>
+        </div>
+
+        <div class="note">
+          <strong>使用说明</strong><br>
+          1. 选择或识别自己的 2 张手牌 + 公共牌。<br>
+          2. 设置当前还在玩的对手人数。<br>
+          3. 点击计算，使用蒙特卡洛模拟估算胜率。<br>
+          4. 真实 ONNX 识别：训练后把 <code>poker_cards.onnx</code> 放到 models 目录，并启用自动推理。
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:16px">
+        <h2>快捷选牌</h2>
+        <div class="btn-row" id="quickRanks"></div>
+        <div class="btn-row" id="quickSuits" style="margin-top:8px"></div>
+        <p class="status">先点点数再点花色，添加到当前空位。</p>
+      </div>
+    </div>
+  </div>
+
+  <script src="equity.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
